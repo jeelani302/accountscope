@@ -1,0 +1,58 @@
+# The API and the dashboard run from the same image with different commands.
+# Ollama is expected on the host rather than in a container: the model is ~9 GB
+# and is almost always already installed on the developer's machine.
+
+services:
+  api:
+    build: .
+    image: accountscope:latest
+    ports:
+      - "8000:8000"
+    environment:
+      # host.docker.internal resolves to the host from inside the container.
+      OLLAMA_HOST: http://host.docker.internal:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-phi4}
+      DATABASE_PATH: /data/accountscope.db
+      SHEETS_PROVIDER: ${SHEETS_PROVIDER:-csv}
+      CSV_SHEETS_DIR: /data/sheets
+      GOOGLE_CREDENTIALS_PATH: /credentials/service-account.json
+      GOOGLE_SPREADSHEET_ID: ${GOOGLE_SPREADSHEET_ID:-}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - accountscope-data:/data
+      # Read-only: the app never needs to modify its own credentials.
+      - ./credentials:/credentials:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # required on Linux
+    restart: unless-stopped
+
+  dashboard:
+    build: .
+    image: accountscope:latest
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8501:8501"
+    environment:
+      API_BASE_URL: http://api:8000
+    command:
+      - streamlit
+      - run
+      - src/accountscope/dashboard/app.py
+      - --server.port=8501
+      - --server.address=0.0.0.0
+      - --server.headless=true
+    # The image's healthcheck probes the API port, which this service does not
+    # serve. Point it at Streamlit's own health endpoint instead.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  accountscope-data:
