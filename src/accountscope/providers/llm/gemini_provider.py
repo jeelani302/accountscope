@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-import anyio
 from google import genai
 from google.genai import types
 
@@ -95,18 +94,22 @@ class GeminiProvider(LLMProvider):
     def _client(self) -> genai.Client:
         return genai.Client(api_key=self.api_key)
 
-    def _complete_sync(self, system: str, prompt: str, schema: dict[str, Any]) -> str:
-        response = self._client().models.generate_content(
-            model=self.model_name,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system,
-                response_mime_type="application/json",
-                response_json_schema=inline_schema_refs(schema),
-                temperature=self.temperature,
-            ),
-        )
-        return response.text or ""
+    async def _complete(self, system: str, prompt: str, schema: dict[str, Any]) -> str:
+        client = self._client()
+        try:
+            response = await client.aio.models.generate_content(
+                model=self.model_name,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system,
+                    response_mime_type="application/json",
+                    response_json_schema=inline_schema_refs(schema),
+                    temperature=self.temperature,
+                ),
+            )
+            return response.text or ""
+        finally:
+            await client.aio.aclose()
 
     async def complete_json(
         self, *, system: str, prompt: str, schema: dict[str, Any]
@@ -117,9 +120,7 @@ class GeminiProvider(LLMProvider):
                 user_message="The cloud model is not configured. Add a Gemini API key and retry.",
             )
         try:
-            content = await anyio.to_thread.run_sync(
-                self._complete_sync, system, prompt, schema
-            )
+            content = await self._complete(system, prompt, schema)
         except Exception as exc:
             raise LLMUnavailableError(
                 f"Gemini request failed: {type(exc).__name__}: {exc}",
