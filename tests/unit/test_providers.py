@@ -20,6 +20,7 @@ from accountscope.models.source import SearchHit
 from accountscope.providers.fetch.http_fetcher import HttpPageFetcher
 from accountscope.providers.llm.base import complete_model
 from accountscope.providers.llm.fake import FakeLLMProvider
+from accountscope.providers.llm.gemini_provider import _gemini_user_error
 from accountscope.providers.search.base import build_queries
 from accountscope.providers.search.cached import CachedSearchProvider
 from accountscope.providers.search.fixture import FixtureSearchProvider
@@ -331,3 +332,18 @@ async def test_publishing_one_account_leaves_the_others_alone(tmp_path: Path) ->
     results = provider.results_path.read_text(encoding="utf-8")
     assert "allbirds-com" in results
     assert "gymshark-com" in results
+
+class _GoogleError(Exception):
+    def __init__(self, message: str, code: int) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def test_gemini_error_explains_invalid_key() -> None:
+    message = _gemini_user_error(_GoogleError("API key not valid", 400))
+    assert "rejected this API key" in message
+
+
+def test_gemini_error_explains_quota() -> None:
+    message = _gemini_user_error(_GoogleError("RESOURCE_EXHAUSTED: quota", 429))
+    assert "quota is exhausted" in message

@@ -15,6 +15,34 @@ from accountscope.providers.llm.base import LLMProvider
 logger = get_logger(__name__)
 
 
+def _gemini_user_error(exc: Exception) -> str:
+    """Turn Google API failures into actionable messages without exposing secrets."""
+    detail = str(exc).lower()
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+
+    if code in {401, 403} or "api key not valid" in detail or "invalid api key" in detail:
+        return (
+            "Gemini rejected this API key. Create a Google AI Studio key, "
+            "save it, and reboot the app."
+        )
+    if code == 429 or "quota" in detail or "resource_exhausted" in detail:
+        return (
+            "Gemini quota is exhausted for this key. Check its Google AI Studio "
+            "usage limits or use another key."
+        )
+    if code == 404 or "model not found" in detail:
+        return "The configured Gemini model is unavailable for this API key or region."
+    if code == 400 or "invalid_argument" in detail or "json schema" in detail:
+        return (
+            "Gemini rejected the structured-output request. The API key is present, "
+            "but the request format was not accepted."
+        )
+    return (
+        f"Gemini request failed ({type(exc).__name__}). "
+        "Check Google AI Studio API access and retry."
+    )
+
+
 class GeminiProvider(LLMProvider):
     def __init__(
         self,
@@ -58,7 +86,7 @@ class GeminiProvider(LLMProvider):
         except Exception as exc:
             raise LLMUnavailableError(
                 f"Gemini request failed: {type(exc).__name__}: {exc}",
-                user_message="The cloud model request failed. Check the API key and retry.",
+                user_message=_gemini_user_error(exc),
             ) from exc
 
         logger.info(
