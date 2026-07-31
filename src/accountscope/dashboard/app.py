@@ -8,9 +8,13 @@ from __future__ import annotations
 import streamlit as st
 
 from accountscope.dashboard.api_client import ApiError
-from accountscope.dashboard.common import get_client, page_setup, render_sidebar
+from accountscope.dashboard.cloud_bootstrap import bootstrap_cloud
+from accountscope.dashboard.common import get_client, render_sidebar
 
-page_setup("AccountScope")
+st.set_page_config(page_title="AccountScope", page_icon="🔭", layout="wide")
+bootstrap_cloud()
+
+st.title("🔭 AccountScope")
 render_sidebar()
 
 st.markdown(

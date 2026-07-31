@@ -15,6 +15,7 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 SheetsProviderName = Literal["csv", "google"]
+LLMProviderName = Literal["ollama", "gemini"]
 
 
 class Settings(BaseSettings):
@@ -31,10 +32,13 @@ class Settings(BaseSettings):
     database_path: Path = Path("data/accountscope.db")
 
     # LLM
+    llm_provider: LLMProviderName = "ollama"
     ollama_host: str = "http://localhost:11434"
     ollama_model: str = "phi4"
     ollama_timeout_seconds: float = 180.0
     ollama_temperature: float = 0.1
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
 
     # Search
     search_max_results_per_query: int = Field(default=5, ge=1, le=25)

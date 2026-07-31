@@ -15,6 +15,7 @@ from accountscope.logging import get_logger
 from accountscope.providers.fetch.base import PageFetcher
 from accountscope.providers.fetch.http_fetcher import HttpPageFetcher
 from accountscope.providers.llm.base import LLMProvider
+from accountscope.providers.llm.gemini_provider import GeminiProvider
 from accountscope.providers.llm.ollama_provider import OllamaProvider
 from accountscope.providers.search.base import SearchProvider
 from accountscope.providers.search.cached import CachedSearchProvider
@@ -28,6 +29,21 @@ from accountscope.services.review_service import ReviewService
 from accountscope.services.sheet_service import SheetService
 
 logger = get_logger(__name__)
+
+
+def build_llm_provider(settings: Settings) -> LLMProvider:
+    if settings.llm_provider == "gemini":
+        return GeminiProvider(
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model,
+            temperature=settings.ollama_temperature,
+        )
+    return OllamaProvider(
+        host=settings.ollama_host,
+        model=settings.ollama_model,
+        timeout_seconds=settings.ollama_timeout_seconds,
+        temperature=settings.ollama_temperature,
+    )
 
 
 def build_sheets_provider(settings: Settings) -> SheetsProvider:
@@ -61,12 +77,7 @@ class Container:
         self.database.initialize()
         self.repository = Repository(self.database)
 
-        self.llm = llm or OllamaProvider(
-            host=self.settings.ollama_host,
-            model=self.settings.ollama_model,
-            timeout_seconds=self.settings.ollama_timeout_seconds,
-            temperature=self.settings.ollama_temperature,
-        )
+        self.llm = llm or build_llm_provider(self.settings)
         self.fetcher = fetcher or HttpPageFetcher(
             timeout_seconds=self.settings.fetch_timeout_seconds,
             max_bytes=self.settings.fetch_max_bytes,

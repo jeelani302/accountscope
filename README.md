@@ -118,6 +118,21 @@ account list of five real e-commerce brands, so the first research run returns
 real sources. See [SETUP.md](SETUP.md) to connect a real Google Sheet, Slack, or
 an MCP client.
 
+### Deploy free on Streamlit Community Cloud
+
+1. Create an app from this GitHub repository.
+2. Set the entrypoint to `src/accountscope/dashboard/app.py` and Python to 3.12.
+3. In **Advanced settings -> Secrets**, add:
+
+   ```toml
+   GEMINI_API_KEY = "your-key"
+   ```
+
+The hosted dashboard starts the FastAPI service in the same app process and uses
+Gemini 2.5 Flash for structured extraction. Local development continues to use
+Ollama by default. Community Cloud storage is ephemeral, so hosted demo data may
+reset when the app restarts.
+
 ---
 
 ## The five screens
