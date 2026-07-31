@@ -28,12 +28,21 @@ def _copy_cloud_secrets() -> bool:
     if not secret_key and os.getenv("ACCOUNTSCOPE_EMBEDDED_API", "").lower() != "true":
         return False
 
-    os.environ.setdefault("GEMINI_API_KEY", api_key)
-    os.environ.setdefault("LLM_PROVIDER", "gemini")
-    os.environ.setdefault("API_BASE_URL", f"http://127.0.0.1:{_api_port()}")
-    os.environ.setdefault("DATABASE_PATH", "/tmp/accountscope.db")
-    os.environ.setdefault("CSV_SHEETS_DIR", "/tmp/accountscope-sheets")
-    os.environ.setdefault("ACCOUNTSCOPE_ENV", "streamlit-cloud")
+    # Force the cloud-safe values. ``setdefault`` is not sufficient here because
+    # hosted runtimes may preload values from project configuration before the
+    # Streamlit script executes.
+    os.environ["GEMINI_API_KEY"] = api_key
+    os.environ["LLM_PROVIDER"] = "gemini"
+    os.environ["API_BASE_URL"] = f"http://127.0.0.1:{_api_port()}"
+    os.environ["DATABASE_PATH"] = "/tmp/accountscope.db"
+    os.environ["CSV_SHEETS_DIR"] = "/tmp/accountscope-sheets"
+    os.environ["ACCOUNTSCOPE_ENV"] = "streamlit-cloud"
+
+    # Settings is process-cached and can be touched by imports during Streamlit
+    # startup. Rebuild it after applying hosted secrets and paths.
+    from accountscope.config import get_settings
+
+    get_settings.cache_clear()
     return True
 
 
