@@ -84,7 +84,7 @@ class GeminiProvider(LLMProvider):
         self,
         *,
         api_key: str,
-        model: str = "gemini-2.5-flash",
+        model: str = "gemini-3.5-flash-lite",
         temperature: float = 0.1,
     ) -> None:
         self.api_key = api_key
@@ -104,7 +104,6 @@ class GeminiProvider(LLMProvider):
                     system_instruction=system,
                     response_mime_type="application/json",
                     response_json_schema=inline_schema_refs(schema),
-                    temperature=self.temperature,
                 ),
             )
             return response.text or ""

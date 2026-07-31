@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     ollama_timeout_seconds: float = 180.0
     ollama_temperature: float = 0.1
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     # Search
     search_max_results_per_query: int = Field(default=5, ge=1, le=25)
