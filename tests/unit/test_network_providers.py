@@ -124,7 +124,67 @@ async def test_search_health_reports_an_outage(monkeypatch: pytest.MonkeyPatch) 
     healthy, detail = await provider.health()
 
     assert not healthy
-    assert detail
+    assert "Rate limited" in detail
+
+
+async def test_the_health_probe_does_not_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The status strip must stay responsive; backoff belongs to real searches."""
+    provider = DuckDuckGoSearchProvider()
+    attempts = {"n": 0}
+
+    def limited(query: str, max_results: int) -> list[dict[str, Any]]:
+        attempts["n"] += 1
+        raise RatelimitException("429")
+
+    monkeypatch.setattr(provider, "_search_sync", limited)
+    await provider.health()
+
+    assert attempts["n"] == 1  # a real search would have tried 3 times
+
+
+async def test_health_is_cached_so_the_status_strip_cannot_hammer_the_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: the sidebar searched on every page load, spending the rate
+    limit that research needs — the check caused the outage it reported."""
+    provider = DuckDuckGoSearchProvider()
+    calls = {"n": 0}
+
+    def counted(query: str, max_results: int) -> list[dict[str, Any]]:
+        calls["n"] += 1
+        return [{"title": "t", "href": "https://a.com", "body": "b"}]
+
+    monkeypatch.setattr(provider, "_search_sync", counted)
+
+    for _ in range(10):
+        healthy, _detail = await provider.health()
+        assert healthy
+
+    assert calls["n"] == 1  # ten sidebar renders, one network call
+
+
+async def test_a_known_rate_limit_is_reported_without_probing_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Once a real search is rate limited, health says so from memory."""
+    provider = DuckDuckGoSearchProvider()
+    calls = {"n": 0}
+
+    def limited(query: str, max_results: int) -> list[dict[str, Any]]:
+        calls["n"] += 1
+        raise RatelimitException("429")
+
+    monkeypatch.setattr(provider, "_search_sync", limited)
+
+    with pytest.raises(SearchUnavailableError):
+        await provider.search("q", max_results=3)
+    during_search = calls["n"]
+
+    healthy, detail = await provider.health()
+
+    assert not healthy
+    assert "retry in about" in detail
+    assert calls["n"] == during_search  # health added no further requests
 
 
 # ── Ollama ───────────────────────────────────────────────────────────────

@@ -86,8 +86,7 @@ def test_overall_confidence_requires_corroboration() -> None:
     assert compute_overall_confidence([], distinct_domains=0) is Confidence.LOW
 
 
-def test_source_usability_needs_real_text() -> None:
-    thin = SourceRecord(source_id="s1", title="t", url="https://a.com", extracted_text="short")
+def test_usability_follows_fetch_status() -> None:
     full = SourceRecord(
         source_id="s2", title="t", url="https://a.com", extracted_text="word " * 60
     )
@@ -98,9 +97,19 @@ def test_source_usability_needs_real_text() -> None:
         extracted_text="word " * 60,
         fetch_status=FetchStatus.FAILED,
     )
-    assert not thin.is_usable
     assert full.is_usable
     assert not failed.is_usable
+
+
+def test_a_source_stays_usable_when_its_text_is_not_loaded() -> None:
+    """List views omit page text; that must not make sources look unfetched.
+
+    The fetcher rejects thin pages up front, so an OK status already means the
+    text passed the bar — see test_thin_pages_are_not_treated_as_evidence.
+    """
+    listed = SourceRecord(source_id="s1", title="t", url="https://a.com", extracted_text="")
+    assert listed.is_usable
+    assert listed.word_count == 0
 
 
 def test_source_classification_labels_first_party_content() -> None:

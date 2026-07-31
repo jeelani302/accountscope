@@ -71,8 +71,15 @@ class SourceRecord(BaseModel):
 
     @property
     def is_usable(self) -> bool:
-        """Enough text to be worth sending to the model."""
-        return self.fetch_status is FetchStatus.OK and self.word_count >= 40
+        """Whether this source contributed evidence.
+
+        Decided solely by ``fetch_status``. The fetcher already rejects pages
+        with too little readable text, so a source marked OK is one that passed
+        that bar. Re-checking ``word_count`` here would be wrong as well as
+        redundant: list views load sources without their text to keep responses
+        small, which would make every source look empty.
+        """
+        return self.fetch_status is FetchStatus.OK
 
 
 def classify_source(url: str, company_domain: str) -> SourceType:

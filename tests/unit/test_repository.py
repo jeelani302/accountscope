@@ -107,6 +107,12 @@ def test_history_listing_omits_page_text(
     assert listed.sources[0].extracted_text == ""
     assert listed.sources[0].url == "https://news.example.com/uae"
 
+    # Regression: dropping the page text must not make the run look sourceless.
+    # Run History reported "0 sources used" for every completed run because
+    # usability was re-derived from text that the list view never loads.
+    assert len(listed.usable_sources) == 1
+    assert listed.failed_sources == []
+
 
 def test_saving_a_run_twice_does_not_duplicate_evidence(
     repository: Repository, account_input: AccountInput
