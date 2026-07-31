@@ -8,6 +8,8 @@
 
 **[Try the live app →](https://accountscope-7wqstf4nihelwbgnq6mcyu.streamlit.app/)**
 
+![AccountScope workflow demo](docs/accountscope-demo.gif)
+
 An SDR researching a named account spends 20–30 minutes per company reading job
 boards, press releases and shipping policy pages, then pastes a paragraph into a
 spreadsheet. AccountScope does the collection and drafting, separates what a
