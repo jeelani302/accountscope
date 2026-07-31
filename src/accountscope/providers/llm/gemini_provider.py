@@ -15,6 +15,43 @@ from accountscope.providers.llm.base import LLMProvider
 logger = get_logger(__name__)
 
 
+def inline_schema_refs(schema: dict[str, Any]) -> dict[str, Any]:
+    """Return an equivalent schema with ``$defs``/``$ref`` resolved inline.
+
+    Pydantic emits a ``$ref`` into ``$defs`` for every nested model and enum, so
+    ``SignalExtraction`` arrives here as a reference graph rather than a literal
+    schema. Gemini's structured-output support for references is inconsistent
+    across models and API versions, and a rejection surfaces as an opaque 400.
+    Inlining sidesteps the question entirely: the resulting schema is
+    semantically identical and self-contained.
+    """
+    defs = schema.get("$defs")
+    if not defs:
+        return schema
+
+    def resolve(node: Any, seen: frozenset[str]) -> Any:
+        if isinstance(node, dict):
+            ref = node.get("$ref")
+            if isinstance(ref, str) and ref.startswith("#/$defs/"):
+                name = ref.removeprefix("#/$defs/")
+                if name in seen:
+                    # Only reachable for self-referential models, which this
+                    # project does not have. Degrade rather than recurse forever.
+                    return {"type": "object"}
+                target = resolve(defs.get(name, {}), seen | {name})
+                siblings = {k: v for k, v in node.items() if k != "$ref"}
+                return {**target, **siblings}
+            return {k: resolve(v, seen) for k, v in node.items() if k != "$defs"}
+        if isinstance(node, list):
+            return [resolve(item, seen) for item in node]
+        return node
+
+    resolved: dict[str, Any] = resolve(
+        {k: v for k, v in schema.items() if k != "$defs"}, frozenset()
+    )
+    return resolved
+
+
 def _gemini_user_error(exc: Exception) -> str:
     """Turn Google API failures into actionable messages without exposing secrets."""
     detail = str(exc).lower()
@@ -65,7 +102,7 @@ class GeminiProvider(LLMProvider):
             config=types.GenerateContentConfig(
                 system_instruction=system,
                 response_mime_type="application/json",
-                response_json_schema=schema,
+                response_json_schema=inline_schema_refs(schema),
                 temperature=self.temperature,
             ),
         )

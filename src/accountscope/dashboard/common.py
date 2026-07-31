@@ -10,6 +10,7 @@ import streamlit as st
 
 from accountscope.config import get_settings
 from accountscope.dashboard.api_client import ApiClient, ApiError
+from accountscope.dashboard.cloud_bootstrap import bootstrap_cloud
 
 STATUS_ICONS = {
     "pending": "⚪",
@@ -48,6 +49,14 @@ def get_client() -> ApiClient:
 
 def page_setup(title: str, icon: str = "🔭") -> None:
     st.set_page_config(page_title=f"{title} · AccountScope", page_icon=icon, layout="wide")
+
+    # Every page bootstraps, not just the entry point. Streamlit runs only the
+    # selected page's script, so opening or refreshing a sub-page directly —
+    # or the hosted app waking on one — would otherwise leave the colocated API
+    # unstarted and the hosted secrets unapplied. The call is cached, so
+    # repeating it costs nothing.
+    bootstrap_cloud()
+
     st.title(f"{icon} {title}")
 
 

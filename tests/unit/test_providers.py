@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import httpx
@@ -9,6 +10,7 @@ import pytest
 
 from accountscope.db.repository import Repository
 from accountscope.errors import InvalidModelOutputError, SearchUnavailableError
+from accountscope.models.brief import BriefDraft
 from accountscope.models.signal import (
     AccountSignal,
     Confidence,
@@ -20,7 +22,10 @@ from accountscope.models.source import SearchHit
 from accountscope.providers.fetch.http_fetcher import HttpPageFetcher
 from accountscope.providers.llm.base import complete_model
 from accountscope.providers.llm.fake import FakeLLMProvider
-from accountscope.providers.llm.gemini_provider import _gemini_user_error
+from accountscope.providers.llm.gemini_provider import (
+    _gemini_user_error,
+    inline_schema_refs,
+)
 from accountscope.providers.search.base import build_queries
 from accountscope.providers.search.cached import CachedSearchProvider
 from accountscope.providers.search.fixture import FixtureSearchProvider
@@ -347,3 +352,45 @@ def test_gemini_error_explains_invalid_key() -> None:
 def test_gemini_error_explains_quota() -> None:
     message = _gemini_user_error(_GoogleError("RESOURCE_EXHAUSTED: quota", 429))
     assert "quota is exhausted" in message
+
+
+# ── Gemini schema flattening ─────────────────────────────────────────────
+
+
+def test_nested_model_schemas_are_inlined_for_gemini() -> None:
+    """Gemini's structured output rejects $ref graphs on some models/versions."""
+    schema = SignalExtraction.model_json_schema()
+    assert "$defs" in schema  # what Pydantic produces
+
+    flat = inline_schema_refs(schema)
+
+    assert "$defs" not in json.dumps(flat)
+    assert "$ref" not in json.dumps(flat)
+    # The nested signal object survived inlining, with its enum intact.
+    signal = flat["properties"]["signals"]["items"]
+    assert signal["type"] == "object"
+    assert "statement" in signal["properties"]
+    assert set(signal["properties"]["classification"]["enum"]) == {
+        "verified_fact",
+        "inference",
+    }
+
+
+def test_a_flat_schema_is_returned_unchanged() -> None:
+    schema = BriefDraft.model_json_schema()
+    assert inline_schema_refs(schema) == schema
+
+
+def test_inlining_preserves_sibling_keywords() -> None:
+    schema = {
+        "$defs": {"Colour": {"type": "string", "enum": ["red"]}},
+        "type": "object",
+        "properties": {"shade": {"$ref": "#/$defs/Colour", "description": "the shade"}},
+    }
+    flat = inline_schema_refs(schema)
+
+    assert flat["properties"]["shade"] == {
+        "type": "string",
+        "enum": ["red"],
+        "description": "the shade",
+    }
