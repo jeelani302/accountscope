@@ -101,26 +101,34 @@ if submitted:
             show_api_error(exc)
             st.stop()
 
-    if run["status"] == "failed":
-        st.error(run["error"] or "The research run failed.")
-        st.caption(f"Run {run['run_id']} was saved so you can see what happened.")
-        select_run(run["run_id"])
-        st.stop()
-
-    if run["was_reused"]:
-        st.info(
-            "An identical run finished moments ago, so those results were reused. "
-            "Tick **Force a fresh run** to research again."
-        )
-    else:
-        st.success(
-            f"Found {len(run['signals'])} signal(s) from {run['source_count']} source(s) "
-            f"in {run['timings']['total_ms'] / 1000:.1f}s."
-        )
-
-    for warning in run.get("warnings", []):
-        st.warning(warning, icon="⚠️")
-
     select_run(run["run_id"])
-    if st.button("Review the signals", type="primary"):
-        st.switch_page("pages/3_Review.py")
+    # Held in session state rather than rendered inline. Clicking any button
+    # reruns the script with `submitted` back to False, so anything drawn inside
+    # this block would vanish on the very rerun that handles the click — which
+    # is why a "Review the signals" button drawn here could never navigate.
+    st.session_state["last_run"] = run
+
+last_run = st.session_state.get("last_run")
+
+if last_run:
+    if last_run["status"] == "failed":
+        st.error(last_run["error"] or "The research run failed.")
+        st.caption(f"Run {last_run['run_id']} was saved so you can see what happened.")
+    else:
+        if last_run["was_reused"]:
+            st.info(
+                "An identical run finished moments ago, so those results were reused. "
+                "Tick **Force a fresh run** to research again."
+            )
+        else:
+            st.success(
+                f"Found {len(last_run['signals'])} signal(s) from "
+                f"{last_run['source_count']} source(s) in "
+                f"{last_run['timings']['total_ms'] / 1000:.1f}s."
+            )
+
+        for warning in last_run.get("warnings", []):
+            st.warning(warning, icon="⚠️")
+
+        if st.button("Review the signals", type="primary"):
+            st.switch_page("pages/3_Review.py")
