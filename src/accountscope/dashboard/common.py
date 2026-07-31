@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 from typing import Any
 
@@ -36,6 +37,12 @@ def _status_icon(healthy: bool, required: bool) -> str:
 
 
 def get_client() -> ApiClient:
+    # Community Cloud runs the API in this same process. Always use the IPv4
+    # loopback there; ``localhost`` may resolve to IPv6 while Uvicorn is bound
+    # to 127.0.0.1.
+    if os.getenv("ACCOUNTSCOPE_ENV") == "streamlit-cloud":
+        port = os.getenv("ACCOUNTSCOPE_API_PORT", "8000")
+        return ApiClient(f"http://127.0.0.1:{port}")
     return ApiClient(get_settings().api_base_url)
 
 
