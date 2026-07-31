@@ -366,3 +366,46 @@ async def test_a_slack_outage_never_fails_the_research(
 
     # Returns False rather than raising: a notification is not worth a run.
     assert await service.notify_research_complete(_run()) is False
+
+
+async def test_an_explicit_refresh_bypasses_the_health_cache(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The 'Refresh status' button must actually re-check, not read the cache."""
+    provider = DuckDuckGoSearchProvider()
+    calls = {"n": 0}
+
+    def counted(query: str, max_results: int) -> list[dict[str, Any]]:
+        calls["n"] += 1
+        return [{"title": "t", "href": "https://a.com", "body": "b"}]
+
+    monkeypatch.setattr(provider, "_search_sync", counted)
+
+    await provider.health()
+    await provider.health()
+    assert calls["n"] == 1  # second call served from cache
+
+    provider.invalidate_health()
+    await provider.health()
+    assert calls["n"] == 2  # forced re-probe
+
+
+async def test_invalidating_health_also_clears_a_rate_limit_cooldown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provider = DuckDuckGoSearchProvider()
+    monkeypatch.setattr(
+        provider, "_search_sync", lambda q, m: (_ for _ in ()).throw(RatelimitException("429"))
+    )
+    with pytest.raises(SearchUnavailableError):
+        await provider.search("q", max_results=1)
+
+    provider.invalidate_health()
+
+    # A user asking to re-check gets a real attempt, not the remembered cooldown.
+    monkeypatch.setattr(provider, "_search_sync", lambda q, m: [
+        {"title": "t", "href": "https://a.com", "body": "b"}
+    ])
+    healthy, detail = await provider.health()
+    assert healthy
+    assert detail == "reachable"

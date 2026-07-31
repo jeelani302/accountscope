@@ -121,6 +121,12 @@ class DuckDuckGoSearchProvider(SearchProvider):
             bool(hits), "reachable" if hits else "reachable but returned no results"
         )
 
+    def invalidate_health(self) -> None:
+        """Force the next health() call to actually hit the network."""
+        self._health_result = None
+        self._health_expires_at = 0.0
+        self._rate_limited_until = 0.0
+
     def _remember(self, healthy: bool, detail: str) -> tuple[bool, str]:
         self._health_result = (healthy, detail)
         self._health_expires_at = time.monotonic() + _HEALTH_CACHE_SECONDS

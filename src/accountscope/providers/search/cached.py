@@ -39,3 +39,6 @@ class CachedSearchProvider(SearchProvider):
 
     async def health(self) -> tuple[bool, str]:
         return await self.inner.health()
+
+    def invalidate_health(self) -> None:
+        self.inner.invalidate_health()

@@ -82,8 +82,17 @@ class ApiClient:
     def health(self) -> dict[str, Any]:
         return dict(self._request("GET", "/health/live", timeout=5.0))
 
-    def integrations(self) -> dict[str, Any]:
-        return dict(self._request("GET", "/api/v1/integrations/status", timeout=20.0))
+    def integrations(self, *, force_refresh: bool = False) -> dict[str, Any]:
+        """Fetch integration status. ``force_refresh`` re-probes instead of
+        reusing the server-side cache, for an explicit user request."""
+        return dict(
+            self._request(
+                "GET",
+                "/api/v1/integrations/status",
+                params={"refresh": "true"} if force_refresh else None,
+                timeout=30.0,
+            )
+        )
 
     def import_accounts(self) -> dict[str, Any]:
         return dict(self._request("POST", "/api/v1/sheets/import", timeout=60.0))

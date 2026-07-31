@@ -66,3 +66,13 @@ class SearchProvider(Protocol):
     async def health(self) -> tuple[bool, str]:
         """Return ``(healthy, human readable detail)`` for the status endpoint."""
         ...
+
+    def invalidate_health(self) -> None:
+        """Discard any cached health result before the next probe.
+
+        Providers may cache health so that rendering a status page does not
+        spend the search quota research needs. A user clicking "Refresh status"
+        is explicitly asking for a real check, so that cache must be skippable —
+        otherwise the button silently does nothing.
+        """
+        return None

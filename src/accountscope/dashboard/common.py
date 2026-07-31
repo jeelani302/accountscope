@@ -65,11 +65,12 @@ def render_sidebar() -> None:
     with st.sidebar:
         st.markdown("### System status")
 
-        if st.button("Refresh status", use_container_width=True):
-            st.rerun()
+        # Clicking already triggers a rerun; on that rerun this returns True,
+        # so the value is used directly rather than calling st.rerun() again.
+        refresh_clicked = st.button("Refresh status", use_container_width=True)
 
         try:
-            status = get_client().integrations()
+            status = get_client().integrations(force_refresh=refresh_clicked)
         except ApiError as exc:
             st.error(f"API unavailable\n\n{exc.message}")
             st.caption("Start it with: `uvicorn accountscope.api.app:app --reload`")

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Query, Response, status
 
 from accountscope import __version__
 from accountscope.api.deps import ContainerDep
@@ -46,8 +46,19 @@ async def ready(container: ContainerDep, response: Response) -> dict[str, object
 
 
 @router.get("/api/v1/integrations/status", response_model=IntegrationsResponse)
-async def integrations_status(container: ContainerDep) -> IntegrationsResponse:
+async def integrations_status(
+    container: ContainerDep,
+    refresh: bool = Query(
+        default=False,
+        description="Re-probe instead of reusing a cached result. Set by the "
+        "dashboard's 'Refresh status' button.",
+    ),
+) -> IntegrationsResponse:
     """Drives the status strip in the dashboard, so setup problems are visible."""
+    if refresh:
+        # Otherwise a cached search-health result would make the button a no-op.
+        container.search.invalidate_health()
+
     llm_ok, llm_detail = await _probe(container.llm.health())
     sheets_ok, sheets_detail = await _probe(container.sheets.health())
     search_ok, search_detail = await _probe(container.search.health())
