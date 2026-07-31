@@ -151,6 +151,16 @@ class SheetsProvider(Protocol):
 
     async def read_accounts(self) -> list[AccountInput]: ...
 
+    async def append_account(self, account: AccountInput) -> bool:
+        """Add one account to the Accounts worksheet.
+
+        Returns whether a row was written; ``False`` means the domain is already
+        listed. Keeping the sheet authoritative matters: an account added from
+        the dashboard should survive the next import, and should show up in the
+        sales team's own spreadsheet rather than only in this tool's database.
+        """
+        ...
+
     async def publish(self, payload: PublishPayload) -> None:
         """Upsert the result row, replace that account's source rows, update status."""
         ...

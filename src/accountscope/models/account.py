@@ -26,6 +26,19 @@ def account_id_for(domain: str) -> str:
     return _SLUG_RE.sub("-", normalize_domain(domain)).strip("-")
 
 
+def validate_domain(raw: str) -> str:
+    """Normalize and check a company domain, raising ValueError if it is not one.
+
+    Shared with the API request models so a domain typed into the dashboard is
+    rejected at the request boundary — where Pydantic turns it into a 422 with a
+    readable message — rather than blowing up inside a handler as a 500.
+    """
+    domain = normalize_domain(raw)
+    if not _DOMAIN_RE.match(domain):
+        raise ValueError(f"{raw!r} is not a valid company domain")
+    return domain
+
+
 class ResearchStatus(StrEnum):
     PENDING = "pending"
     RESEARCHING = "researching"
@@ -50,10 +63,7 @@ class AccountInput(BaseModel):
     @field_validator("company_domain")
     @classmethod
     def _normalize(cls, value: str) -> str:
-        domain = normalize_domain(value)
-        if not _DOMAIN_RE.match(domain):
-            raise ValueError(f"{value!r} is not a valid company domain")
-        return domain
+        return validate_domain(value)
 
     @field_validator("company_name", "target_persona")
     @classmethod

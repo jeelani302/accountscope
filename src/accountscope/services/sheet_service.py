@@ -18,7 +18,7 @@ from accountscope.errors import (
     SheetsUnavailableError,
 )
 from accountscope.logging import get_logger
-from accountscope.models.account import Account, ResearchStatus
+from accountscope.models.account import Account, AccountInput, ResearchStatus
 from accountscope.models.run import ResearchRun
 from accountscope.models.signal import SignalClassification, StoredSignal
 from accountscope.providers.sheets.base import (
@@ -55,6 +55,35 @@ class SheetService:
             extra={"provider": self.sheets.name, "count": len(imported)},
         )
         return imported
+
+    async def add_account(self, account: AccountInput) -> Account:
+        """Add one account to the queue and to the sheet behind it.
+
+        The local queue is what research runs against, so it is written first
+        and unconditionally. Writing the sheet is best-effort: a Sheets outage
+        should not stop someone adding an account, and the row can be added
+        later — so the failure is logged rather than raised, matching how
+        publishing keeps research and the sheet independent.
+        """
+        stored = self.repository.upsert_account(account)
+
+        try:
+            appended = await self.sheets.append_account(account)
+        except SheetsUnavailableError as exc:
+            logger.warning(
+                "account_not_written_to_sheet",
+                extra={"account_id": stored.account_id, "error": exc.detail[:200]},
+            )
+        else:
+            logger.info(
+                "account_added",
+                extra={
+                    "account_id": stored.account_id,
+                    "provider": self.sheets.name,
+                    "written_to_sheet": appended,
+                },
+            )
+        return stored
 
     async def publish_research(self, run_id: str) -> ResearchRun:
         """Write the approved parts of a run back to the sheet.

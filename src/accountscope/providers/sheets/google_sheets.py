@@ -127,6 +127,35 @@ class GoogleSheetsProvider(SheetsProvider):
     async def read_accounts(self) -> list[AccountInput]:
         return await anyio.to_thread.run_sync(self._guard(self._read_accounts_sync))
 
+    def _append_account_sync(self, account: AccountInput) -> bool:
+        worksheet = self._worksheet(ACCOUNTS_SHEET, ACCOUNTS_HEADERS)
+        target = account_id_for(account.company_domain)
+
+        for row in worksheet.get_all_values()[1:]:
+            padded = list(row) + [""] * (len(ACCOUNTS_HEADERS) - len(row))
+            if padded[2] and account_id_for(padded[2]) == target:
+                return False
+
+        worksheet.append_row(
+            [
+                "",
+                account.company_name,
+                account.company_domain,
+                account.target_persona,
+                account.region or "",
+                account.owner or "",
+                "pending",
+                "",
+            ],
+            value_input_option=ValueInputOption.raw,
+        )
+        return True
+
+    async def append_account(self, account: AccountInput) -> bool:
+        return await anyio.to_thread.run_sync(
+            self._guard(self._append_account_sync), account
+        )
+
     # ── Writes ───────────────────────────────────────────────────────────
 
     def _publish_sync(self, payload: PublishPayload) -> None:

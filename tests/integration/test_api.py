@@ -298,3 +298,51 @@ async def test_openapi_document_is_generated(client: httpx.AsyncClient) -> None:
         "/health/ready",
     ):
         assert path in paths, f"{path} missing from the OpenAPI document"
+
+
+async def test_adding_an_account_through_the_api(client: httpx.AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/accounts",
+        json={
+            "company_name": "Zara",
+            "company_domain": "https://www.zara.com/",
+            "target_persona": "Head of Logistics",
+            "region": "Spain",
+        },
+    )
+    assert response.status_code == 201
+
+    body = response.json()
+    assert body["account_id"] == "zara-com"
+    assert body["company_domain"] == "zara.com"
+    assert body["research_status"] == "pending"
+
+    listed = await client.get("/api/v1/accounts")
+    assert "zara-com" in {a["account_id"] for a in listed.json()}
+
+
+async def test_a_new_account_can_be_researched_immediately(
+    client: httpx.AsyncClient,
+) -> None:
+    await client.post(
+        "/api/v1/accounts", json={"company_name": "Zara", "company_domain": "zara.com"}
+    )
+    run = await client.post("/api/v1/accounts/zara-com/research", json={"max_sources": 1})
+
+    assert run.status_code == 200
+    assert run.json()["status"] == "completed"
+
+
+async def test_an_invalid_domain_is_rejected_with_422(client: httpx.AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/accounts",
+        json={"company_name": "Nonsense", "company_domain": "not a domain at all"},
+    )
+    assert response.status_code == 422
+
+
+async def test_a_blank_company_name_is_rejected(client: httpx.AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/accounts", json={"company_name": "", "company_domain": "zara.com"}
+    )
+    assert response.status_code == 422

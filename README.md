@@ -154,6 +154,7 @@ reset when the app restarts.
 ```
 POST  /api/v1/sheets/import                                  import accounts
 GET   /api/v1/accounts                                       the queue
+POST  /api/v1/accounts                                       add one account by hand
 POST  /api/v1/accounts/{account_id}/research                 run the pipeline
 GET   /api/v1/research-runs/{run_id}                         one run
 PATCH /api/v1/research-runs/{run_id}/signals/{signal_id}     approve / edit / reject

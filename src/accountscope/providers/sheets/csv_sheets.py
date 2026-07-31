@@ -97,6 +97,37 @@ class CsvSheetsProvider(SheetsProvider):
     async def read_accounts(self) -> list[AccountInput]:
         return await anyio.to_thread.run_sync(self._read_accounts_sync)
 
+    def _append_account_sync(self, account: AccountInput) -> bool:
+        self.ensure_files()
+        _, rows = self._read_rows(self.accounts_path)
+
+        target = account_id_for(account.company_domain)
+        for row in rows:
+            padded = row + [""] * (len(ACCOUNTS_HEADERS) - len(row))
+            if padded[2] and account_id_for(padded[2]) == target:
+                return False  # already listed; never duplicate a company
+
+        rows.append(
+            [
+                "",
+                account.company_name,
+                account.company_domain,
+                account.target_persona,
+                account.region or "",
+                account.owner or "",
+                "pending",
+                "",
+            ]
+        )
+        self._write_rows(self.accounts_path, ACCOUNTS_HEADERS, rows)
+        return True
+
+    async def append_account(self, account: AccountInput) -> bool:
+        try:
+            return await anyio.to_thread.run_sync(self._append_account_sync, account)
+        except OSError as exc:
+            raise SheetsUnavailableError(f"Could not write CSV sheets: {exc}") from exc
+
     # ── Writes ───────────────────────────────────────────────────────────
 
     def _publish_sync(self, payload: PublishPayload) -> None:

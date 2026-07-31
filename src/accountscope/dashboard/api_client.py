@@ -100,6 +100,9 @@ class ApiClient:
     def list_accounts(self) -> list[dict[str, Any]]:
         return list(self._request("GET", "/api/v1/accounts"))
 
+    def add_account(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return dict(self._request("POST", "/api/v1/accounts", json=payload, timeout=60.0))
+
     def research(self, account_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         return dict(
             self._request(

@@ -47,6 +47,9 @@ class BrokenSheetsProvider(SheetsProvider):
         self.publish_attempts += 1
         raise SheetsUnavailableError("Sheets API unreachable")
 
+    async def append_account(self, account: AccountInput) -> bool:
+        raise SheetsUnavailableError("Sheets API unreachable")
+
     async def health(self) -> tuple[bool, str]:
         return False, "unreachable"
 
@@ -354,3 +357,65 @@ async def test_importing_accounts_is_idempotent(
 
     assert len(first) == len(second) == 5
     assert len(repository.list_accounts()) == 5
+
+
+# ── Adding accounts ──────────────────────────────────────────────────────
+
+
+async def test_adding_an_account_writes_the_queue_and_the_sheet(
+    repository: Repository, settings: Settings, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    provider = CsvSheetsProvider(tmp_path_factory.mktemp("add"), seed_sample_accounts=False)
+    service = SheetService(repository=repository, sheets=provider, settings=settings)
+
+    added = await service.add_account(
+        AccountInput(
+            company_name="Zara",
+            company_domain="https://www.zara.com/",
+            target_persona="Head of Logistics",
+            region="Spain",
+        )
+    )
+
+    assert added.account_id == "zara-com"
+    assert added.company_domain == "zara.com"  # normalized on the way in
+    assert added.research_status is ResearchStatus.PENDING
+    assert [a.company_name for a in repository.list_accounts()] == ["Zara"]
+
+    # The sheet is the source of truth, so the row must survive a re-import.
+    assert "zara.com" in provider.accounts_path.read_text(encoding="utf-8")
+    reimported = await service.import_accounts()
+    assert [a.company_name for a in reimported] == ["Zara"]
+
+
+async def test_adding_the_same_domain_twice_does_not_duplicate_it(
+    repository: Repository, settings: Settings, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    provider = CsvSheetsProvider(tmp_path_factory.mktemp("dupe"), seed_sample_accounts=False)
+    service = SheetService(repository=repository, sheets=provider, settings=settings)
+
+    await service.add_account(AccountInput(company_name="Zara", company_domain="zara.com"))
+    again = await service.add_account(
+        AccountInput(company_name="Zara Home", company_domain="https://zara.com/home")
+    )
+
+    assert again.company_name == "Zara Home"  # updated, not duplicated
+    assert len(repository.list_accounts()) == 1
+    rows = provider.accounts_path.read_text(encoding="utf-8").strip().splitlines()
+    assert len(rows) == 2  # header plus one account
+
+
+async def test_adding_an_account_survives_a_sheets_outage(
+    repository: Repository, settings: Settings
+) -> None:
+    """A sheet failure must not stop someone adding an account to the queue."""
+    service = SheetService(
+        repository=repository, sheets=BrokenSheetsProvider(), settings=settings
+    )
+
+    added = await service.add_account(
+        AccountInput(company_name="Zara", company_domain="zara.com")
+    )
+
+    assert added.account_id == "zara-com"
+    assert len(repository.list_accounts()) == 1

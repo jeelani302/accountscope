@@ -9,9 +9,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
-from accountscope.models.account import Account
+from accountscope.models.account import Account, validate_domain
 from accountscope.models.run import ResearchRun
 from accountscope.models.signal import Confidence, ReviewStatus, SignalCategory, StoredSignal
 from accountscope.models.source import SourceRecord
@@ -50,6 +50,27 @@ class AccountResponse(BaseModel):
             last_researched_at=account.last_researched_at,
             latest_run_id=account.latest_run_id,
         )
+
+
+class AddAccountBody(BaseModel):
+    """A new account typed in by a user rather than imported from a sheet."""
+
+    company_name: str = Field(min_length=1, max_length=200)
+    company_domain: str = Field(
+        min_length=3,
+        max_length=253,
+        description="Bare domain or full URL; it is normalized and validated.",
+    )
+    target_persona: str = Field(default="", max_length=200)
+    region: str | None = Field(default=None, max_length=100)
+    owner: str | None = Field(default=None, max_length=120)
+
+    @field_validator("company_domain")
+    @classmethod
+    def _check_domain(cls, value: str) -> str:
+        # Validated here, on the request model, so a typo comes back as a 422
+        # with a readable message instead of a 500 from inside the handler.
+        return validate_domain(value)
 
 
 class ImportResponse(BaseModel):

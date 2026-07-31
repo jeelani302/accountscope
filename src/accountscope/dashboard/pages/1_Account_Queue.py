@@ -31,6 +31,41 @@ if col_import.button("Import from sheet", type="primary", use_container_width=Tr
 if col_refresh.button("Refresh", use_container_width=True):
     st.rerun()
 
+with st.expander("Add an account"):
+    st.caption(
+        "Adds the company to the queue and to the sheet behind it. "
+        "Adding a domain that is already listed updates it instead of duplicating it."
+    )
+    with st.form("add_account", clear_on_submit=True):
+        left, right = st.columns(2)
+        new_name = left.text_input("Company name", placeholder="Zara")
+        new_domain = left.text_input("Company domain", placeholder="zara.com")
+        new_persona = right.text_input("Target persona", placeholder="Head of Logistics")
+        new_region = right.text_input("Region", placeholder="Spain")
+        new_owner = right.text_input("Owner", placeholder="Your name")
+
+        if st.form_submit_button("Add account", type="primary"):
+            if not new_name.strip() or not new_domain.strip():
+                st.error("Company name and domain are both required.")
+            else:
+                try:
+                    added = client.add_account(
+                        {
+                            "company_name": new_name,
+                            "company_domain": new_domain,
+                            "target_persona": new_persona,
+                            "region": new_region or None,
+                            "owner": new_owner or None,
+                        }
+                    )
+                except ApiError as exc:
+                    show_api_error(exc)
+                else:
+                    st.success(
+                        f"Added {added['company_name']} ({added['company_domain']})."
+                    )
+                    st.rerun()
+
 try:
     accounts = client.list_accounts()
 except ApiError as exc:

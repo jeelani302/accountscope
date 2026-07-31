@@ -7,12 +7,13 @@ from fastapi import APIRouter, Query, status
 from accountscope.api.deps import NotifyDep, ResearchDep, SettingsDep, SheetDep
 from accountscope.api.schemas import (
     AccountResponse,
+    AddAccountBody,
     ImportResponse,
     ResearchRequestBody,
     RunResponse,
 )
 from accountscope.errors import AccountNotFoundError
-from accountscope.models.account import ResearchStatus
+from accountscope.models.account import AccountInput, ResearchStatus
 from accountscope.models.run import DEFAULT_CATEGORIES, ResearchRequest
 
 router = APIRouter(prefix="/api/v1", tags=["accounts"])
@@ -36,6 +37,27 @@ async def list_accounts(
 ) -> list[AccountResponse]:
     accounts = sheets.repository.list_accounts(research_status)
     return [AccountResponse.from_domain(a) for a in accounts]
+
+
+@router.post(
+    "/accounts", response_model=AccountResponse, status_code=status.HTTP_201_CREATED
+)
+async def add_account(body: AddAccountBody, sheets: SheetDep) -> AccountResponse:
+    """Add one account to the queue and to the sheet behind it.
+
+    Adding an existing domain updates that account rather than creating a
+    second one, so the queue can never hold the same company twice.
+    """
+    account = await sheets.add_account(
+        AccountInput(
+            company_name=body.company_name,
+            company_domain=body.company_domain,
+            target_persona=body.target_persona,
+            region=body.region,
+            owner=body.owner,
+        )
+    )
+    return AccountResponse.from_domain(account)
 
 
 @router.get("/accounts/{account_id}", response_model=AccountResponse)
